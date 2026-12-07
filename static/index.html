@@ -286,6 +286,19 @@ async function api(path, body, method) {
   if (!r.ok) { const e = new Error((data && data.detail && (typeof data.detail === "string" ? data.detail : "Something went wrong.")) || "The box didn't answer."); e.status = r.status; throw e; }
   return data;
 }
+// "Today" is the phone's date: the box runs on UTC, the travellers don't. The server accepts it
+// if it's within a day of its own date, so everyone on the hotspot gets the same daily flight.
+function localDate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dayLabel(iso) {           // "7 Dec" / "Dec 7", as the phone writes dates
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+async function loadMeta() {
+  const asked = localDate();
+  S.meta = { ...await api(`api/meta?date=${asked}`), asked };
+}
 function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, 3200);
@@ -342,7 +355,7 @@ function home() {
     </button>
     <button class="pass daily" data-mode="daily">
       <span class="t">Daily flight</span><span class="s">${playedToday ? `You scored <b>${daily.score}</b> today. Same ten for everyone on this hotspot.` : "Same ten questions for everyone on this hotspot today."}</span>
-      <span class="stub">${esc(m.daily.slice(5).replace("-", " / "))}<b>${playedToday ? "&#10003;" : "Daily"}</b></span>
+      <span class="stub">${esc(dayLabel(m.daily))}<b>${playedToday ? "&#10003;" : "Daily"}</b></span>
     </button>
     <button class="pass" data-mode="endless">
       <span class="t">Endless</span><span class="s">Keep going until you miss three.</span>
@@ -365,13 +378,15 @@ function home() {
     el.setAttribute("aria-checked", on); store.set("timed", on);
   };
   loadHomeBoards();
+  // left open past midnight: ask the box again, so the daily flight is today's
+  if (S.meta.asked !== localDate()) loadMeta().then(() => { if ($("#homeBoards")) home(); }).catch(() => { });
   window.scrollTo(0, 0);
 }
 
 async function loadHomeBoards(sel) {
   const box = $("#homeBoards"); if (!box) return;
   try {
-    const d = await api("api/leaderboards");
+    const d = await api(`api/leaderboards?date=${localDate()}`);
     const tabs = d.boards;
     let cur = sel || store.get("tab", tabs[0].board);
     if (!tabs.find(t => t.board === cur)) cur = tabs[0].board;
@@ -390,7 +405,7 @@ async function start(mode, opts = {}) {
   if (S.busy) return; S.busy = true;
   try {
     const timed = store.get("timed", true);
-    S.round = await api("api/rounds", { mode, cat: opts.cat || null, region: opts.region || null, timed, seen: store.get("seen", []) });
+    S.round = await api("api/rounds", { mode, cat: opts.cat || null, region: opts.region || null, timed, seen: store.get("seen", []), date: localDate() });
     S.results = [];
     live.set(S.round);
     await next();
@@ -634,7 +649,7 @@ document.addEventListener("keydown", e => {
 (async function boot() {
   findGuide();
   try {
-    S.meta = await api("api/meta");
+    await loadMeta();
     const saved = live.get();      // reloaded mid-round: same question, its clock still running
     if (saved) { S.round = saved; await next(); } else home();
   }

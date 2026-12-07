@@ -40,7 +40,7 @@ On the box it runs from the platform repo at `/wayfarer/`.
 | Variable | Default | |
 |---|---|---|
 | `DATA_DIR` | `/data` | Where the leaderboard (`scores.json`) is kept. Empty or not writable: in memory only. |
-| `TZ` | UTC | The box's time zone: when the daily flight changes. |
+| `TZ` | UTC | The box's time zone. Only a fallback for the daily flight: the page sends the phone's date, so the daily flight changes at the travellers' midnight. |
 | `BANK_PATH` | `bank/questions.json.gz` | The question bank. |
 | `ROUND_TTL` | `10800` (3 h) | Seconds a round may sit idle before it's forgotten. |
 | `MAX_ROUNDS` | `500` | Rounds kept in memory at once; the least recently used goes first. |

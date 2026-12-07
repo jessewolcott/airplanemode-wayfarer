@@ -27,8 +27,12 @@
 - **Store**: the leaderboard, one JSON file `DATA_DIR/scores.json` (see leaderboard-store.md).
 - **Clock**: `app.clock = time.monotonic`; every round call passes `clock()` in. Tests replace
   `app.clock` with a fake.
-- **Daily date**: `app.today()` is the container's local date (`datetime.now().astimezone()`),
-  so `TZ` on the container decides when the daily flight changes.
+- **Daily date**: `app.today(phone)` is the phone's date (`date` sent by the page: `?date=` on
+  `api/meta` and `api/leaderboards`, `date` in `POST api/rounds`) when it parses and is within a
+  day of UTC's date (every time zone is), so the daily flight changes at the travellers'
+  midnight while the box runs on UTC. Otherwise it's the container's local date
+  (`datetime.now().astimezone()`, so `TZ`). Phones on one hotspot share a zone, so they get the
+  same ten questions.
 
 ## Request flow for one round
 
@@ -84,7 +88,7 @@ docs/icon.svg  docs/screenshots/{home,question,answer}.png
 | `BANK_PATH` | `bank/questions.json.gz` next to `app.py` | `app.py:39` | `.gz` suffix -> gzip, else plain JSON |
 | `ROUND_TTL` | `10800` (3 h) | `app.py:44` | Idle seconds before a round is forgotten (any call on it refreshes it) |
 | `MAX_ROUNDS` | `500` | `app.py:44` | Live rounds kept (LRU eviction) |
-| `TZ` | container default (UTC) | via `today()` | When the daily flight changes |
+| `TZ` | container default (UTC) | via `today()` | The daily date when the page sends none (or an implausible one) |
 
 ## Image and memory
 

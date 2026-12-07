@@ -262,6 +262,27 @@ def test_health_meta_and_page():
     assert c.get("/static/icon.svg").status_code == 200
 
 
+def test_daily_uses_the_phones_date_within_a_day():
+    from datetime import datetime, timezone
+    import app as appmod
+    now = datetime(2026, 12, 7, 1, 30, tzinfo=timezone.utc)       # 20:30 on the 6th in New York
+    assert appmod.today("2026-12-06", now) == "2026-12-06"
+    assert appmod.today("2026-12-08", now) == "2026-12-08"          # Kiribati is a day ahead
+    for bad in ("2026-12-09", "2026-12-04", "2026-13-01", "26-12-06", "2026-12-6", "x" * 10, "", None):
+        assert appmod.today(bad, now) == now.astimezone().strftime("%Y-%m-%d"), bad
+    # through the API: the phone's date picks the round, its board and the home screen's board
+    from datetime import timedelta
+    real = appmod.today()                                                     # no date sent: the box's
+    phone = (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()  # a day behind UTC
+    assert ok(c.get("/api/meta", params={"date": phone}))["daily"] == phone
+    assert ok(c.post("/api/rounds", json={"mode": "daily", "date": phone}))["board"] == f"daily:{phone}"
+    assert ok(c.post("/api/rounds", json={"mode": "daily", "date": "1999-01-01"}))["board"] == f"daily:{real}"
+    lb = ok(c.get("/api/leaderboards", params={"date": phone}))
+    assert lb["boards"][1]["board"] == f"daily:{phone}"
+    html = c.get("/").text
+    assert "api/meta?date=" in html and "api/leaderboards?date=" in html and "date: localDate()" in html
+
+
 def test_page_has_the_airplanemode_home_button():
     # platform app contract item 10: the house link back to the menu, in the top bar; the
     # logo no longer leaves the app (it goes to this app's start screen)

@@ -15,8 +15,9 @@ details.
 ### `GET /health`
 `{"ok": true, "questions": 5398}`.
 
-### `GET /api/meta`
-`bank.meta()` plus `daily` (today, `YYYY-MM-DD`, box local time), `round_length` (10),
+### `GET /api/meta?date=`
+`bank.meta()` plus `daily` (today, `YYYY-MM-DD`: the phone's `date` if it's within a day of UTC's
+date, else the box's local date; see `app.today`), `round_length` (10),
 `time_limit` (20.0), `strikes` (3), `leaderboard_saved` (`store.persistent`, read at request
 time; a property, so it turns false once a failed write has switched the store to memory).
 
@@ -29,7 +30,8 @@ time; a property, so it turns false once a failed write has switched the store t
 
 ### `POST /api/rounds`
 Body (`NewRound`): `mode` (default `"quick"`), `cat` (<= 40 chars), `region` (<= 40 chars),
-`timed` (default true), `seen` (list of strings, at most `SEEN_MAX * 2` = 1600 items; more ->
+`timed` (default true), `date` (the phone's `YYYY-MM-DD`, <= 10 chars; picks the daily flight
+as in `api/meta`), `seen` (list of strings, at most `SEEN_MAX * 2` = 1600 items; more ->
 422). Each seen id is cut to 16 chars; `Round` keeps the last 800.
 Response: `{id, mode, board, label, timed, total, limit, strikes_max}` (`total` null for endless).
 Errors: 400 unknown mode / category / region / no questions.
@@ -63,8 +65,9 @@ Top 10 rows of one board. `valid_board` accepts `quick`, `endless`, `daily:<any 
 `cat:<known category id>`, `region:<known continent>`; anything else -> 404 "No such board."
 Response `{board, label, rows}`; rows are `{name, score, right, answered, streak, at, rank}`.
 
-### `GET /api/leaderboards`
-The home screen's three boards, top 5 each, in this order: `quick`, `daily:<today>`, `endless`.
+### `GET /api/leaderboards?date=`
+The home screen's three boards, top 5 each, in this order: `quick`, `daily:<today>`, `endless`
+(`today` as in `api/meta`).
 `{"boards": [{board, label, rows}, ...]}`.
 
 ### Page and static

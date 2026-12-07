@@ -8,19 +8,23 @@ Pages (relative URLs only: the app runs behind a path prefix, /wayfarer/ on the 
   /                              the game
 API:
   GET  /health                   {"ok": true, "questions": n}
-  GET  /api/meta                 categories, regions, source ZIM, today's daily date
-  POST /api/rounds               {mode, cat?, region?, timed, seen: [ids]} -> a new round
+  GET  /api/meta?date=           categories, regions, source ZIM, today's daily date
+  POST /api/rounds               {mode, cat?, region?, timed, seen: [ids], date?} -> a new round
   POST /api/rounds/{id}/next     the current question (no answer in it); starts its clock
   POST /api/rounds/{id}/answer   {n, choice: 0-3 | null} -> right or wrong, points, the answer
   GET  /api/rounds/{id}          end-of-round summary (score, accuracy, per category, share text)
   POST /api/rounds/{id}/submit   {name} -> put a finished round on its leaderboard (once)
   GET  /api/leaderboard?board=   top 10 of one board (quick, endless, daily:<date>, cat:<id>, region:<c>)
-  GET  /api/leaderboards         the boards for the home screen (quick, endless, today's daily)
+  GET  /api/leaderboards?date=   the boards for the home screen (quick, endless, today's daily)
+
+"Today" is the phone's date when it sends one (`date`, YYYY-MM-DD, within a day of UTC's: every
+zone on Earth is), so the daily flight changes at the travellers' midnight even though the box
+runs on UTC. Without one it's the box's local date (TZ on the container).
 """
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import date as Date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -49,9 +53,18 @@ log.info("bank: %d questions from %s (%s); leaderboard %s", len(bank.questions),
          bank.source.get("date"), "in " + str(store.path) if store.persistent else "in memory only")
 
 
-def today():
-    """The box's local date (set TZ on the container to move midnight)."""
-    return datetime.now().astimezone().strftime("%Y-%m-%d")
+def today(phone=None, now=None):
+    """The phone's date if it sent a plausible one (within a day of UTC's date), else the box's
+    local date (set TZ on the container to move midnight)."""
+    now = now or datetime.now(timezone.utc)
+    if phone:
+        try:
+            d = Date.fromisoformat(phone)
+        except (TypeError, ValueError):
+            d = None
+        if d and len(phone) == 10 and abs(d - now.date()) <= timedelta(days=1):
+            return d.isoformat()
+    return now.astimezone().strftime("%Y-%m-%d")
 
 
 @app.exception_handler(quiz.RoundError)
@@ -65,6 +78,7 @@ class NewRound(BaseModel):
     region: Optional[str] = Field(None, max_length=40)
     timed: bool = True
     seen: list[str] = Field(default_factory=list, max_length=quiz.SEEN_MAX * 2)
+    date: Optional[str] = Field(None, max_length=10)
 
 
 class Answer(BaseModel):
@@ -82,8 +96,8 @@ async def health():
 
 
 @app.get("/api/meta")
-async def meta():
-    return {**bank.meta(), "daily": today(), "round_length": quiz.ROUND_LENGTH, "time_limit": quiz.TIME_LIMIT,
+async def meta(date: str = ""):
+    return {**bank.meta(), "daily": today(date), "round_length": quiz.ROUND_LENGTH, "time_limit": quiz.TIME_LIMIT,
             "strikes": quiz.ENDLESS_STRIKES, "leaderboard_saved": store.persistent}
 
 
@@ -91,7 +105,7 @@ async def meta():
 async def new_round(body: NewRound):
     seen = [s[:16] for s in body.seen if isinstance(s, str)]
     rnd = quiz.Round(bank, body.mode, cat=body.cat, region=body.region, timed=body.timed, seen=seen,
-                     date=today(), now=clock())
+                     date=today(body.date), now=clock())
     rounds.add(rnd, clock())
     return {"id": rnd.id, "mode": rnd.mode, "board": rnd.board, "label": rnd.label, "timed": rnd.timed,
             "total": rnd.total, "limit": quiz.TIME_LIMIT, "strikes_max": quiz.ENDLESS_STRIKES}
@@ -144,8 +158,8 @@ async def leaderboard(board: str = "quick"):
 
 
 @app.get("/api/leaderboards")
-async def leaderboards():
-    boards = ["quick", f"daily:{today()}", "endless"]
+async def leaderboards(date: str = ""):
+    boards = ["quick", f"daily:{today(date)}", "endless"]
     return {"boards": [{"board": b, "label": quiz.board_label(b, bank), "rows": store.top(b, 5)} for b in boards]}
 
 

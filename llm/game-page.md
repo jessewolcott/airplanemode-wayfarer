@@ -19,6 +19,10 @@ turns off animations.
 - `api(path, body, method)`: GET without a body, POST with JSON; `cache: "no-store"`; on
   non-2xx throws an `Error` whose message is the string `detail`, "Something went wrong."
   for non-string details (422), or "The box didn't answer." with no JSON; `e.status` is set.
+- `localDate()` is the phone's `YYYY-MM-DD`, sent with `api/meta`, `api/leaderboards` and
+  `POST api/rounds` (the box runs on UTC; see architecture.md "Daily date"). `loadMeta()` keeps
+  the date it asked with in `S.meta.asked`; `home()` reloads meta when that's no longer today
+  (page left open past midnight) and redraws if still on the home screen.
 - `esc()` HTML-escapes everything inserted into `innerHTML` (question text, options, names,
   labels, source titles).
 - `store.get/set` wrap `localStorage` with the `wayfarer.` prefix, JSON-encoded, failures
@@ -48,8 +52,9 @@ over `ROUND_TTL`, 3 h, expire -> toast and home).
 or `home()`. If meta fails:
 "Couldn't reach the game on this box. Pull down to retry."
 
-**Home** ("Departures"): Quick round (hero pass, "Gate Q10"), Daily flight (shows today's
-score and a tick if `wayfarer.daily.date` is today; still playable again), Endless ("Lives 3"),
+**Home** ("Departures"): Quick round (hero pass, "Gate Q10"), Daily flight (the date as the
+phone writes it, `dayLabel()`: "7 Dec" / "Dec 7"; shows today's score and a tick if
+`wayfarer.daily.date` is today; still playable again), Endless ("Lives 3"),
 category chips (from `meta.categories`, blurb as tooltip), region chips (from `meta.regions`
 with counts), "Cabin settings" timer toggle, and a leaderboard box with tabs for the three
 boards from `api/leaderboards` (tab labels: "Quick", "Daily", "Endless").
